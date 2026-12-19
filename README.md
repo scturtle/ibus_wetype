@@ -30,6 +30,10 @@ cd ibus_wetype
 
 默认删除当前用户的专用 Python 环境、由脚本追加的 GNOME 输入源和匹配的系统组件描述。保留配置、词库和 apt 依赖。若其他用户也在使用，追加 `--keep-component` 保留共享 XML。手动添加的输入源需手动移除。卸载后注销并重新登录。
 
+### Python 3.14：编译 cityhash 时缺少 Python.h
+
+`cityhash 0.4.10` 没有适用于 CPython 3.14 的 Linux wheel。安装脚本在系统 Python 3.14 及以上会额外安装 `python3-dev` 和 `g++`。若使用旧脚本或手动安装，先执行 `sudo apt install python3-dev g++`，再重试原命令；无需删除虚拟环境。使用非系统 Python 时需安装与该解释器版本匹配的开发头文件。
+
 ## 仅安装 Python 包（临时注册）
 
 在 Ubuntu 24.04 上进入含 `pyproject.toml` 的目录，用系统 Python 3.12 创建虚拟环境：

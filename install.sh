@@ -79,8 +79,14 @@ if [[ -e $xml || -L $xml ]]; then
 fi
 /usr/bin/python3 -I -c 'import sys; sys.exit(sys.version_info < (3, 12))' || die '需要 Ubuntu 24.04 或更新版本的系统 Python 3.12+。'
 
+packages=(ibus python3-gi gir1.2-ibus-1.0 python3-venv curl 7zip osslsigncode)
+# cityhash 0.4.10 has no CPython 3.14 Linux wheel. pip builds its C++ extension.
+if /usr/bin/python3 -I -c 'import sys; sys.exit(sys.version_info < (3, 14))'; then
+    packages+=(python3-dev g++)
+fi
+
 missing=()
-for pkg in ibus python3-gi gir1.2-ibus-1.0 python3-venv curl 7zip osslsigncode; do
+for pkg in "${packages[@]}"; do
     if [[ $(dpkg-query -W -f='${db:Status-Status}' "$pkg" 2>/dev/null) != installed ]]; then
         missing+=("$pkg")
     fi
