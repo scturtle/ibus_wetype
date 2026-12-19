@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<component>
+  <name>org.freedesktop.IBus.WeType</name>
+  <description>Offline Natural Code input</description>
+  <exec>/bin/sh -c 'exec "$HOME/.local/lib/ibus-wetype/bin/python" -I -B -m ibus_wetype --ibus'</exec>
+  <version>0.1.0</version>
+  <engines>
+    <engine>
+      <name>wetype</name>
+      <longname>WeType 自然码</longname>
+      <description>离线自然码双拼</description>
+      <language>zh</language>
+      <layout>default</layout>
+      <symbol>微</symbol>
+      <rank>0</rank>
+    </engine>
+  </engines>
+</component>

@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ibus-wetype"
+version = "0.1.0"
+description = "Offline Natural Code decoder and IBus frontend"
+requires-python = ">=3.12"
+dependencies = [
+    "ai-edge-litert==2.4.1",
+    "cityhash==0.4.10",
+    "numpy>=2,<3",
+]
+
+[project.scripts]
+ibus-wetype = "ibus_wetype.__main__:main"
+ibus-wetype-download = "ibus_wetype.download:main"
+
+[tool.setuptools]
+packages = ["ibus_wetype", "ibus_wetype.core"]
+package-dir = {ibus_wetype = "."}
+include-package-data = false
