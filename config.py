@@ -8,7 +8,7 @@ from pathlib import Path
 
 DEFAULT_PAGE_SIZE = 7
 TEMPLATE = f"""[decoder]
-scheme = "zrm"
+scheme = "zrm"  # zrm 自然码双拼，pinyin 全拼
 
 [interface]
 page_size = {DEFAULT_PAGE_SIZE}
@@ -32,6 +32,7 @@ class Config:
     page_size: int = DEFAULT_PAGE_SIZE
     chinese_punctuation: bool = False
     horizontal_candidates: bool = False
+    scheme: str = 'zrm'
 
 
 def _option(section, key, default, valid=None):
@@ -51,13 +52,13 @@ def read_config():
         interface.pop('shift_toggle', None)
         decoder.pop('bundle', None)
         decoder.pop('max_candidates', None)
-        _option(decoder, 'scheme', 'zrm', ('zrm',))
 
         config = Config(
             _xdg('XDG_DATA_HOME', '.local/share') / 'BuildIn',
             _option(interface, 'page_size', DEFAULT_PAGE_SIZE, range(1, 10)),
             _option(interface, 'chinese_punctuation', False),
             _option(interface, 'horizontal_candidates', False),
+            scheme=_option(decoder, 'scheme', 'zrm', ('zrm', 'pinyin')),
         )
         if unknown := data.keys() | decoder.keys() | interface.keys():
             raise ValueError(f'未知配置项：{", ".join(sorted(unknown))}')

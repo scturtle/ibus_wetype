@@ -1,4 +1,4 @@
-"""Natural Code graph nodes, trie cursors and span screening."""
+"""Shared graph nodes, trie cursors and span screening."""
 
 import struct
 from dataclasses import dataclass, replace

@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <component>
   <name>org.freedesktop.IBus.WeType</name>
-  <description>Offline Natural Code input</description>
+  <description>Offline full pinyin and Natural Code input</description>
   <exec>/bin/sh -c 'exec "$HOME/.local/lib/ibus-wetype/bin/python" -I -B -m ibus_wetype --ibus'</exec>
   <version>0.1.0</version>
   <engines>
     <engine>
       <name>wetype</name>
       <longname>WeType</longname>
-      <description>离线自然码双拼</description>
+      <description>离线全拼和自然码双拼</description>
       <language>zh</language>
       <layout>us</layout>
       <symbol>微</symbol>

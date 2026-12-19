@@ -61,10 +61,12 @@ if updated != current:
 PY
 }
 
-# Accept earlier display names and layouts, but reject unrelated changes.
+# Accept earlier names, descriptions and layouts, but reject unrelated changes.
 our_component() {
     cmp -s "$src/ibus-wetype.xml" <(sed \
         -e 's|<longname>WeType 自然码</longname>|<longname>WeType</longname>|' \
+        -e 's|>Offline Natural Code input<|>Offline full pinyin and Natural Code input<|' \
+        -e 's|>离线自然码双拼<|>离线全拼和自然码双拼<|' \
         -e 's|<layout>default</layout>|<layout>us</layout>|' "$xml")
 }
 

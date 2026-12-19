@@ -112,6 +112,13 @@ class Columns:
             columns[1], history[1] = letter_column(self, keys[0], columns[0][0])
         return self._expand(keys, stop, incoming, columns, history)
 
+
+class Beam:
+    """Expand Chinese and English sources with a scheme-specific quota."""
+
+    def _quotas(self, keys, stop, width):
+        return Quotas.read(self.hp, width, t9=False)
+
     def _expand(self, keys, stop, incoming, columns, history):
         width = self.scheduler.width(stop, beam_start=0)
         quotas = self._quotas(keys, stop, width)

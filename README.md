@@ -1,6 +1,6 @@
 # ibus-wetype
 
-适用于 Linux IBus 的离线自然码双拼输入法。
+适用于 Linux IBus 的离线输入法，支持自然码双拼和全拼。
 
 ## 安装
 
@@ -12,7 +12,7 @@ cd ibus_wetype
 ./install.sh --add-source
 ```
 
-脚本会自动安装依赖，需要系统权限时会提示输入密码。
+脚本会自动安装依赖和词库，需要系统权限时会提示输入密码。
 
 如果想手动添加输入源，安装时省略 `--add-source`，重新登录后在「设置 → 键盘 → 输入源」中添加「中文 → WeType」。
 
@@ -31,11 +31,14 @@ cd ibus_wetype
 
 ## 配置
 
-编辑 `~/.config/ibus-wetype/config.toml`，重启输入法后生效：
+编辑 `~/.config/ibus-wetype/config.toml`，重启输入法后生效。
+
+- 自然码双拼（默认）：`scheme = "zrm"`，例如 `wzxn` 输入「微信」。
+- 全拼：`scheme = "pinyin"`，也支持简拼和混拼，例如 `weixin`、`wx`、`weix` 都能输入「微信」。
 
 ```toml
 [decoder]
-scheme = "zrm"            # 目前仅支持自然码双拼
+scheme = "zrm"                 # zrm 自然码双拼，pinyin 全拼
 
 [interface]
 page_size = 7                  # 1–9
@@ -47,7 +50,7 @@ chinese_punctuation = false
 
 ## 更新与卸载
 
-在仓库目录中更新：
+在仓库目录中更新，脚本会补齐所需词库，保留已有配置：
 
 ```sh
 git pull

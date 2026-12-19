@@ -2,6 +2,7 @@
 
 import os
 import unittest
+from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -36,6 +37,13 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(read_config(), Config(bundle, page_size=3, chinese_punctuation=True,
                                                horizontal_candidates=True))
 
+    def test_pinyin(self):
+        path = config_path()
+        path.parent.mkdir(parents=True)
+        bundle = read_config().bundle
+        path.write_text('[decoder]\nscheme="pinyin"\n[interface]\npage_size=5')
+        self.assertEqual(read_config(), Config(bundle, page_size=5, scheme='pinyin'))
+
     def test_legacy_shift_toggle_is_ignored(self):
         default = read_config()
         path = config_path()
@@ -61,6 +69,42 @@ class ConfigTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, '未覆盖'):
             download.install(root)
         self.assertEqual(index.read_text(), 'existing data')
+
+    def test_upgrade_only_adds_a_verified_dictionary(self):
+        root = read_config().bundle
+        root.mkdir(parents=True)
+        original = root / 'index.json'
+        original.write_bytes(b'index')
+        inode = original.stat().st_ino
+        extra = root / download.JIANPIN
+        exe = self.home / 'setup.exe'
+        exe.write_bytes(b'installer')
+        files = {'index.json': sha256(b'index').hexdigest(), extra.name: sha256(b'new').hexdigest()}
+        self.enterContext(patch.dict(download.FILES, files, clear=True))
+        self.enterContext(patch.object(download, 'INSTALLER', sha256(exe.read_bytes()).hexdigest()))
+        self.enterContext(patch('shutil.which', return_value='7z'))
+
+        def extract(args, **kwargs):
+            if args[0] == '7z':
+                self.assertEqual(args[5:], [f'{download.VERSION}/BuildIn/{extra.name}'])
+                stage = Path(args[3][2:])
+                stage.mkdir()
+                (stage / extra.name).write_bytes(payload)
+
+        with patch('subprocess.run', side_effect=extract):
+            payload = b'corrupt'
+            with self.assertRaisesRegex(ValueError, 'SHA-256'):
+                download.install(root, exe)
+            self.assertFalse(extra.exists())
+            payload = b'new'
+            download.install(root, exe)
+        self.assertEqual(original.stat().st_ino, inode)
+        self.assertEqual(extra.read_bytes(), b'new')
+        download.install(root, self.home / 'missing.exe')
+        extra.write_bytes(b'local')
+        with self.assertRaisesRegex(ValueError, '未覆盖'):
+            download.install(root, exe)
+        self.assertEqual(extra.read_bytes(), b'local')
 
     def test_invalid_installer_is_not_extracted(self):
         exe = self.home / 'bad.exe'

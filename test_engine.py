@@ -14,6 +14,7 @@ except (ImportError, ValueError) as exc:
 from gi.repository import Gio
 
 from .config import Config, settings
+from .download import JIANPIN
 from .engine import MOD, Engine, IBus
 
 
@@ -58,6 +59,20 @@ class EngineTest(unittest.TestCase):
         self.type_keys(' ')
         self.assertEqual(self.commits[-1], '泥嚎')
         self.assertFalse(self.key(IBus.KEY_space))
+
+    @unittest.skipUnless((settings().bundle / JIANPIN).is_file(), 'requires the initials dictionary')
+    def test_pinyin(self):
+        self.doCleanups()
+        self.start(scheme='pinyin', chinese_punctuation=True)
+        self.type_keys('weixin2wx weix wxin nihaoshijie.')
+        self.assertEqual(self.commits, ['威信', '微信', '微信', '微信', '你好世界。'])
+        self.type_keys('weixina')
+        self.key(IBus.KEY_BackSpace)
+        self.type_keys('=2')
+        self.assertEqual(self.commits[-1], '伟鑫')
+        self.type_keys('xian')
+        self.key(IBus.KEY_Return)
+        self.assertEqual(self.commits[-1], 'xian')
 
     def test_ctrl_candidate_navigation(self):
         ctrl = MOD.CONTROL_MASK

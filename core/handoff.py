@@ -10,6 +10,7 @@ from .parameters import Parameters
 
 @dataclass(frozen=True)
 class TerminalLimits:
+    prefix_floor: float
     floor: float
     gap: float
     adjust: float
@@ -33,7 +34,7 @@ class TerminalLimits:
         def count(i, default):
             return counts[i] if 0 < counts[i] < 2**31 else default
 
-        return cls(values[1], values[2], values[3], counts[4], count(5, 5), count(8, 1),
+        return cls(values[0], values[1], values[2], values[3], counts[4], count(5, 5), count(8, 1),
                    values[9] if values[9] > .0001 else -3., count(10, 3), count(11, 1),
                    count(12, 2), count(13, 15), count(14, 10))
 

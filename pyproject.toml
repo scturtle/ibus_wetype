@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "ibus-wetype"
 version = "0.1.0"
-description = "Offline Natural Code decoder and IBus frontend"
+description = "Offline full pinyin and Natural Code decoders for IBus"
 requires-python = ">=3.12"
 dependencies = [
     "ai-edge-litert==2.4.1",

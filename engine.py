@@ -1,4 +1,4 @@
-"""IBus owns the candidate cursor; V10 owns candidate order."""
+"""IBus owns the candidate cursor; the decoder owns candidate order."""
 
 import gi
 
@@ -25,7 +25,7 @@ class Engine(IBus.Engine):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self.config = settings()
-        self.composition = load().session()
+        self.composition = load(self.config).session()
         self.table = IBus.LookupTable.new(self.config.page_size, 0, True, False)
         self.horizontal_prop = _toggle('HorizontalCandidates', '横排候选词', self.config.horizontal_candidates)
         self.punctuation_prop = _toggle('ChinesePunctuation', '中文标点', self.config.chinese_punctuation)
@@ -152,7 +152,7 @@ class Engine(IBus.Engine):
     def _type(self, key, state):
         comp = self.composition
         if IBus.KEY_a <= key <= IBus.KEY_z and not state & (MOD.SHIFT_MASK | MOD.LOCK_MASK):
-            if not comp.advance(chr(key)):  # V10's 60-key boundary
+            if not comp.advance(chr(key)):  # 60-key boundary
                 self._commit(self._current())
                 comp.advance(chr(key))
             self._refresh()

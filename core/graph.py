@@ -6,8 +6,8 @@ from .cursor import Cursor, Node, SpanStats, blocked_spans, ordered_nodes
 
 
 def validate(keys):
-    if not (keys.isascii() and keys.isalpha() and keys.islower()):
-        raise ValueError('expected lowercase Natural Code keys')
+    if not (isinstance(keys, str) and keys.isascii() and keys.isalpha() and keys.islower()):
+        raise ValueError('expected lowercase ASCII letters')
 
 
 def nodes(end, typed, symbols):

@@ -7,7 +7,7 @@ from itertools import product
 from math import log10
 from pathlib import Path
 
-from .columns import Columns, _english_leader, _literal_leader
+from .columns import Beam, Columns, _english_leader, _literal_leader
 from .context import Bigram, WordSyllable
 from .cursor import Limits
 from .english import EnglishLexicon
@@ -33,27 +33,27 @@ from .words import ForWinMerge, initial_annotations, split_hints, word_pass
 V10_REVISION = 'order-scatter'
 
 
-DICTIONARIES = {0: 'bwcnmac.bin', 1: 'bwcnenmac.bin', 15: 'slwd_pc_second_level.bin',
+DICTIONARIES = {0: 'bwcnmac.bin', 1: 'bwcnenmac.bin', 10: 'bwcjpmac_jianpin.bin',
+                15: 'slwd_pc_second_level.bin',
                 42: 'prism_v2.bin', 45: 'bwcnmacv8.bin', 86: 'ckvdmac.bin'}
 
 
 def check_dictionaries(index, required):
-    """Match a trusted BuildIn index against the static IDs used by a replay."""
+    """Match the required dictionary IDs to the installed resource index."""
     for key in required:
         names = [row['name'] for row in index if row['type'] == 0x10000 + key]
         if names != [DICTIONARIES[key]]:
             raise ValueError(f'expected one {DICTIONARIES[key]} for dictionary ID {key}')
 
 
-class Decoder(Columns, FourKeys, Ranking, Prefixes):
-    """Natural Code, empty left context. A single decoder owns one LiteRT interpreter."""
+class BaseDecoder(Beam):
+    """Shared dictionaries and models. Sessions own their composition state."""
 
-    word_scan = 90
-    cursor_e3 = True
+    dictionaries = (0, 1, 15, 42, 45, 86)
 
     def __init__(self, root):
         root = Path(root)
-        check_dictionaries(json.loads((root / 'index.json').read_bytes()), DICTIONARIES)
+        check_dictionaries(json.loads((root / 'index.json').read_bytes()), self.dictionaries)
         self.hp = (root / 'hpmac_base.bin').read_bytes()
         self.params = PathParams.read(self.hp, t9=False)
         self.scheduler = Scheduler.read(self.hp, field330=0)
@@ -68,6 +68,36 @@ class Decoder(Columns, FourKeys, Ranking, Prefixes):
         self.english = EnglishLexicon((root / DICTIONARIES[1]).read_bytes())
         self.slwd = SecondLevelDict((root / DICTIONARIES[15]).read_bytes(), names)
         self.ckvd = CompactKV((root / DICTIONARIES[86]).read_bytes())
+        entries = pcc_entries((root / 'pcc.bin').read_bytes(), names)
+        self._configure(root, prism, entries)
+
+        self.lm = Bigram((root / 'lmcnmac.bin').read_bytes())
+        self.wsd = WordSyllable((root / 'wsd.bin').read_bytes())
+        self.boost = self.boost_type.read(self.hp)
+        self.ltr = read_models((root / 'mdltrpc.bin').read_bytes())[model_slot('t26', e2e=False)]
+        self.model = LanguageModel((root / 'nlrgpt2_nnlm.bin').read_bytes())
+
+    def session(self):
+        return self.session_type(self, self.model)
+
+    def decode(self, keys, limit=45):
+        validate(keys)
+        session = self.session()
+        for key in keys[:60]:
+            session.advance(key)
+        return session.candidates(limit)
+
+
+class Decoder(Columns, FourKeys, Ranking, Prefixes, BaseDecoder):
+    """Natural Code double pinyin."""
+
+    session_type = Session
+    boost_type = VocabularyBoost
+    word_scan = 90
+    cursor_e3 = True
+
+    def _configure(self, root, prism, entries):
+        names = prism.names
         self.spelling = {name: zrm(name) for name in names}
         self.prefix_words = PrefixWords(self.trie, self.main, self.spelling)
         self.initials = {}
@@ -77,29 +107,13 @@ class Decoder(Columns, FourKeys, Ranking, Prefixes):
             exact = (prefix.symbol,) if prefix.symbol >= 0 else ()
             self.initials[key] = exact + tuple(prefix.longer)
 
-        entries = tuple(pcc_entries((root / 'pcc.bin').read_bytes(), names))
+        entries = tuple(entries)
         self.hints = split_hints(entries, names, self.spelling, self.initials)
         self.pcc_initial = initial_annotations(entries, names, self.initials)
         self.annotations = defaultdict(list)
         for text, code, weight, split, _ in entries:
             if weight and not split:
                 self.annotations[cursor_spelling(code)].append((text, f(log10(weight / self.main.total))))
-
-        self.lm = Bigram((root / 'lmcnmac.bin').read_bytes())
-        self.wsd = WordSyllable((root / 'wsd.bin').read_bytes())
-        self.boost = VocabularyBoost.read(self.hp)
-        self.ltr = read_models((root / 'mdltrpc.bin').read_bytes())[model_slot('t26', e2e=False)]
-        self.model = LanguageModel((root / 'nlrgpt2_nnlm.bin').read_bytes())
-
-    def session(self):
-        return Session(self, self.model)
-
-    def decode(self, keys, limit=45):
-        validate(keys)
-        session = self.session()
-        for key in keys[:60]:
-            session.advance(key)
-        return session.candidates(limit)
 
     def _results(self, session, limit):
         keys = session.keys

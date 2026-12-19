@@ -1,5 +1,6 @@
-"""Standalone V10 Natural Code decoder. No IBus or desktop dependencies."""
+"""Standalone Natural Code and full pinyin decoders. No IBus or desktop dependencies."""
 
 from .decoder import V10_REVISION, Decoder
+from .pinyin import PinyinDecoder
 
-__all__ = ['V10_REVISION', 'Decoder']
+__all__ = ['V10_REVISION', 'Decoder', 'PinyinDecoder']

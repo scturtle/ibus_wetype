@@ -13,12 +13,14 @@ VERSION = '3.0.4.16'
 URL = f'https://download.z.weixin.qq.com/app/win/WeTypeSetup_{VERSION}_3.exe'
 INSTALLER = '870b31b382f2e933436bf1ee669a355628ae406aff581c8019e85737b9aad4d9'
 TENCENT = 'a7d0aff6774068a4f37485b7e61cbf9d31b65190aaedfe8cb79ebd3c65cbce76'
+JIANPIN = 'bwcjpmac_jianpin.bin'
 # SHA-256 from the verified 3.0.4.16 BuildIn directory.
 FILES = {
     'index.json': '077648b4b031b03af6eb45b5caa6e2ef6187d55e462bee78b0c0deae9b746063',
     'hpmac_base.bin': '23625b7998013f22d2d264a854384b776e0f8a2435c738999cec9d76a0816295',
     'bwcnmac.bin': '0bcd607f9c1b6577b214f2ed1131b0644d0b8be75e5ba94ae60099051a28687b',
     'bwcnenmac.bin': '1fb9978e6ef858ec7b62e64902e77960bb5f3bad9c7bce896be9a60cdf03a9ed',
+    JIANPIN: '6b25f7cf22fd1744f5b9982b3d50a160071c682f3a0a04cfbaf0816a2b3595c5',
     'slwd_pc_second_level.bin': '2d572683d510236cbbfd64b57a24da3a974e854cd9e79d6de65fb1f1a193dbb8',
     'prism_v2.bin': 'ffce16409c1237a73e19a5c61e4c845f46c5bbb0ddba6e0b7957409031feebce',
     'bwcnmacv8.bin': '0825428d0a6e29cdae46284c2dd4fbe87c3e65e13c0ead7455b85348c1782d47',
@@ -37,20 +39,25 @@ def verify(path, expected):
             raise ValueError(f'SHA-256 校验失败：{path}')
 
 
-def verify_bundle(root):
-    for name, digest in FILES.items():
-        verify(root / name, digest)
+def verify_bundle(root, names=FILES):
+    for name in names:
+        verify(root / name, FILES[name])
 
 
 def install(target, installer=None):
-    if target.is_dir() and any(target.iterdir()):
-        try:
-            verify_bundle(target)
-        except (OSError, ValueError) as exc:
-            raise ValueError(f'已有目录不完整或版本不符，未覆盖 {target}：{exc}') from exc
-        return
     if target.is_symlink() or (target.exists() and not target.is_dir()):
         raise ValueError(f'不能写入：{target}')
+    upgrade = target.is_dir() and any(target.iterdir())
+    if upgrade:
+        # Only the original, fully verified 13-file installation can be extended.
+        try:
+            verify_bundle(target, FILES.keys() - {JIANPIN})
+            extra = target / JIANPIN
+            if extra.exists() or extra.is_symlink():
+                verify(extra, FILES[JIANPIN])
+                return
+        except (OSError, ValueError) as exc:
+            raise ValueError(f'已有目录不完整或版本不符，未覆盖 {target}：{exc}') from exc
 
     seven = shutil.which('7z') or shutil.which('7zz')
     if not seven or not shutil.which('osslsigncode') or (not installer and not shutil.which('curl')):
@@ -71,11 +78,19 @@ def install(target, installer=None):
         subprocess.run(['osslsigncode', 'verify', '-require-leaf-hash', 'sha256:' + TENCENT,
                         '-in', exe], check=True, stdout=subprocess.DEVNULL)
         stage = Path(tmp) / 'BuildIn'
-        members = [f'{VERSION}/BuildIn/{name}' for name in FILES]
+        names = (JIANPIN,) if upgrade else FILES
+        members = [f'{VERSION}/BuildIn/{name}' for name in names]
         subprocess.run([seven, 'e', '-y', f'-o{stage}', exe, *members], check=True,
                        stdout=subprocess.DEVNULL)
-        verify_bundle(stage)
-        stage.rename(target)
+        verify_bundle(stage, names)
+        if upgrade:
+            # Publish a single verified file atomically, never replace an existing one.
+            try:
+                extra.hardlink_to(stage / JIANPIN)
+            except FileExistsError:
+                verify(extra, FILES[JIANPIN])
+        else:
+            stage.rename(target)
 
 
 def main():

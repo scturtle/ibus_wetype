@@ -66,6 +66,7 @@ class PostParams:
     tail_penalty: float
     best25_bonus: float
     class7_penalty: float
+    exact_margin: float
 
 
 def _slots(data):
@@ -105,10 +106,10 @@ def _slots(data):
             _check(limit > 0 and last >= 0 and all(map(math.isfinite, (duplicate, scale, fixed))))
             params = WritebackParams(ROUTES[len(slots)][0] == 't9', last, scale, fixed)
             weight, near = struct.unpack_from('<ff', root, start)
-            tail, bonus = struct.unpack_from('<ff', root, start + 20)
+            tail, bonus, margin = struct.unpack_from('<fff', root, start + 20)
             class7, = struct.unpack_from('<f', root, start + 56)
-            _check(all(map(math.isfinite, (weight, near, tail, bonus, class7))))
-            post = PostParams(weight, near, last, tail, bonus, class7)
+            _check(all(map(math.isfinite, (weight, near, tail, bonus, class7, margin))))
+            post = PostParams(weight, near, last, tail, bonus, class7, margin)
             slots.append((label[:-1].decode('ascii'), _list(segments[segment], far & ~7),
                           limit, duplicate, bool(root[start + 44] & 1), params, post))
     return columns, slots
