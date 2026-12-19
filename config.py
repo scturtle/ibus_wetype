@@ -6,16 +6,14 @@ from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
 
-SYSTEM_BUNDLE = Path('/usr/share/ibus-wetype/BuildIn')
-TEMPLATE = """[decoder]
+DEFAULT_PAGE_SIZE = 7
+TEMPLATE = f"""[decoder]
 scheme = "zrm"
-max_candidates = 45
-# bundle = "/path/to/BuildIn"
 
 [interface]
-page_size = 5
-chinese_punctuation = true
-shift_toggle = true
+page_size = {DEFAULT_PAGE_SIZE}
+horizontal_candidates = false  # true 横排，false 竖排
+chinese_punctuation = false
 """
 
 
@@ -31,10 +29,9 @@ def config_path():
 @dataclass(frozen=True)
 class Config:
     bundle: Path
-    max_candidates: int = 45
-    page_size: int = 5
-    chinese_punctuation: bool = True
-    shift_toggle: bool = True
+    page_size: int = DEFAULT_PAGE_SIZE
+    chinese_punctuation: bool = False
+    horizontal_candidates: bool = False
 
 
 def _option(section, key, default, valid=None):
@@ -44,29 +41,23 @@ def _option(section, key, default, valid=None):
     return value
 
 
-def read_config(*, install=False):
+def read_config():
     path = config_path()
     try:
         data = tomllib.loads(path.read_text(encoding='utf-8')) if path.exists() else {}
         decoder = _option(data, 'decoder', {})
         interface = _option(data, 'interface', {})
+        # Ignore retired options in existing configurations.
+        interface.pop('shift_toggle', None)
+        decoder.pop('bundle', None)
+        decoder.pop('max_candidates', None)
         _option(decoder, 'scheme', 'zrm', ('zrm',))
-        configured = _option(decoder, 'bundle', '')
-        if override := os.environ.get('WETYPE_BUNDLE'):
-            bundle = Path(override).expanduser()
-        elif configured:
-            bundle = path.parent / Path(configured).expanduser()
-        else:
-            bundle = _xdg('XDG_DATA_HOME', '.local/share') / 'BuildIn'
-            if not install and not bundle.exists() and SYSTEM_BUNDLE.is_dir():
-                bundle = SYSTEM_BUNDLE
 
         config = Config(
-            bundle,
-            _option(decoder, 'max_candidates', 45, range(1, 46)),
-            _option(interface, 'page_size', 5, range(1, 10)),
-            _option(interface, 'chinese_punctuation', True),
-            _option(interface, 'shift_toggle', True),
+            _xdg('XDG_DATA_HOME', '.local/share') / 'BuildIn',
+            _option(interface, 'page_size', DEFAULT_PAGE_SIZE, range(1, 10)),
+            _option(interface, 'chinese_punctuation', False),
+            _option(interface, 'horizontal_candidates', False),
         )
         if unknown := data.keys() | decoder.keys() | interface.keys():
             raise ValueError(f'未知配置项：{", ".join(sorted(unknown))}')

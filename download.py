@@ -63,7 +63,7 @@ def install(target, installer=None):
         if installer:
             shutil.copyfile(installer, exe)
         else:
-            print(f'下载微信输入法 Windows {VERSION}：{URL}', flush=True)
+            print(f'下载资源安装包 {VERSION}：{URL}', flush=True)
             subprocess.run(['curl', '-q', '-fSL', '--proto', '=https', '--retry', '3',
                             '--connect-timeout', '20', '--max-filesize', '223176448',
                             '-o', exe, URL], check=True)
@@ -79,11 +79,11 @@ def install(target, installer=None):
 
 
 def main():
-    parser = argparse.ArgumentParser(description='下载并验签微信输入法 Windows 版，仅提取 V10 所需资源。')
+    parser = argparse.ArgumentParser(description='下载并校验安装包，提取词库和模型。')
     parser.add_argument('--installer', type=Path, help='使用已有的 3.0.4.16 安装包，不下载')
     args = parser.parse_args()
     try:
-        target = read_config(install=True).bundle
+        target = read_config().bundle
         install(target, args.installer)
         path = config_path()
         path.parent.mkdir(parents=True, exist_ok=True)

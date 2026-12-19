@@ -61,12 +61,19 @@ if updated != current:
 PY
 }
 
+# Accept earlier display names and layouts, but reject unrelated changes.
+our_component() {
+    cmp -s "$src/ibus-wetype.xml" <(sed \
+        -e 's|<longname>WeType 自然码</longname>|<longname>WeType</longname>|' \
+        -e 's|<layout>default</layout>|<layout>us</layout>|' "$xml")
+}
+
 if $remove; then
     [[ $add == false && ${#download[@]} == 0 ]] || die '卸载时不能指定安装选项。'
     [[ -f $marker ]] || die '当前用户没有通过此脚本安装 WeType。'
     if [[ -f $venv/.gnome-source ]]; then source_list remove; fi
     if ! $keep && [[ -e $xml ]]; then
-        cmp -s "$src/ibus-wetype.xml" "$xml" || die "组件文件已更改，未删除。可用 --keep-component 保留 $xml"
+        our_component || die "组件文件已更改，未删除。可用 --keep-component 保留 $xml"
         sudo rm -- "$xml"
     fi
     rm -rf -- "$venv"
@@ -75,7 +82,7 @@ if $remove; then
 fi
 $keep && die '--keep-component 仅用于卸载。'
 if [[ -e $xml || -L $xml ]]; then
-    cmp -s "$src/ibus-wetype.xml" "$xml" || die "已有其他组件文件，未覆盖：$xml"
+    our_component || die "已有其他组件文件，未覆盖：$xml"
 fi
 /usr/bin/python3 -I -c 'import sys; sys.exit(sys.version_info < (3, 12))' || die '需要 Ubuntu 24.04 或更新版本的系统 Python 3.12+。'
 
@@ -102,12 +109,10 @@ tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 cp -r -- "$src"/{core,*.py,pyproject.toml} "$tmp/"
 "$python" -I -m pip install --disable-pip-version-check "$tmp"
-# The next desktop login will not inherit a one-off shell override.
-unset WETYPE_BUNDLE
 "$python" -IB -m ibus_wetype.download "${download[@]}"
 "$python" -IB -c 'from ibus_wetype.engine import Engine; from ibus_wetype.decoder import load; load()'
-if [[ ! -e $xml ]]; then sudo install -m 0644 "$src/ibus-wetype.xml" "$xml"; fi
+if ! cmp -s "$src/ibus-wetype.xml" "$xml"; then sudo install -m 0644 "$src/ibus-wetype.xml" "$xml"; fi
 if $add; then source_list add; fi
 
 echo 'WeType 安装完成。请注销并重新登录，之后由 IBus 按需启动，无需保持终端运行。'
-if ! $add; then echo '在“设置 → 键盘 → 输入源”中添加“中文 → WeType 自然码”。'; fi
+if ! $add; then echo '在“设置 → 键盘 → 输入源”中添加“中文 → WeType”。'; fi

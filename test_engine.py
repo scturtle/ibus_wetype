@@ -51,21 +51,37 @@ class EngineTest(unittest.TestCase):
             self.assertTrue(self.key(ord(letter)))
 
     def test_selection(self):
-        self.type_keys('nihk wzxn2nihk=1')
-        self.assertEqual(self.commits, ['你好', '威信', '你'])
+        self.type_keys('nihk wzxn2wzxn7nihk=1')
+        self.assertEqual(self.commits, ['你好', '威信', '微芯', '拟'])
         self.type_keys('nihk')
         self.key(IBus.KEY_Down)
         self.type_keys(' ')
         self.assertEqual(self.commits[-1], '泥嚎')
         self.assertFalse(self.key(IBus.KEY_space))
 
+    def test_ctrl_candidate_navigation(self):
+        ctrl = MOD.CONTROL_MASK
+        self.assertFalse(self.key(IBus.KEY_n, ctrl))
+        self.assertFalse(self.key(IBus.KEY_p, ctrl))
+        self.type_keys('wzxn=')
+        self.assertFalse(self.key(IBus.KEY_p, ctrl | MOD.SHIFT_MASK))
+        self.assertFalse(self.key(IBus.KEY_n, ctrl | MOD.MOD1_MASK))
+        self.assertTrue(self.key(IBus.KEY_p, ctrl))
+        self.assertFalse(self.key(IBus.KEY_p, ctrl | MOD.RELEASE_MASK))
+        self.assertEqual(self.engine.table.get_cursor_pos(), 6)
+        self.assertTrue(self.key(IBus.KEY_n, ctrl))
+        self.assertEqual(self.engine.table.get_cursor_pos(), 7)
+        self.type_keys(' ')
+        self.assertEqual(self.commits, ['维新'])
+        self.assertFalse(self.key(IBus.KEY_n, ctrl))
+
     def test_page_click_and_last_page(self):
         self.type_keys('wzxn=')
         self.engine.do_candidate_clicked(1, 1, 0)
-        self.assertEqual(self.commits, ['微芯'])
-        self.type_keys('jj=5')
+        self.assertEqual(self.commits, ['伟鑫'])
+        self.type_keys('jj=7')
         self.assertEqual(self.engine.composition.keys, 'jj')
-        self.assertEqual(self.commits, ['微芯'])
+        self.assertEqual(self.commits, ['伟鑫'])
 
     def test_backspace_replays_prefix(self):
         self.type_keys('wouiyigea')
@@ -76,7 +92,7 @@ class EngineTest(unittest.TestCase):
         actual = [table.get_candidate(i).get_text() for i in range(table.get_number_of_candidates())]
         self.assertEqual(actual, expected)
         self.type_keys('.')
-        self.assertEqual(self.commits, ['我是一个。'])
+        self.assertEqual(self.commits, ['我是一个.'])
 
     def test_reset_and_raw_input(self):
         self.type_keys('ni')
@@ -98,6 +114,73 @@ class EngineTest(unittest.TestCase):
         self.assertEqual(self.commits, ['ni'])
         self.assertFalse(self.key(IBus.KEY_a))
 
+    def test_input_mode_indicator(self):
+        modes = []
+
+        def record(prop):
+            self.assertEqual(prop.get_key(), 'InputMode')
+            self.assertTrue(prop.get_visible())
+            modes.append(prop.get_symbol().get_text())
+
+        self.engine.register_properties = lambda props: record(props.get(0))
+        self.engine.update_property = record
+        self.engine.do_focus_in()
+        self.key(IBus.KEY_Shift_L)
+        self.key(IBus.KEY_A, MOD.SHIFT_MASK)
+        self.key(IBus.KEY_Shift_L, MOD.RELEASE_MASK)
+        self.assertEqual(modes, ['微'])
+
+        self.key(IBus.KEY_Shift_L)
+        self.key(IBus.KEY_Shift_L, MOD.RELEASE_MASK)
+        self.engine.do_focus_out()
+        self.engine.do_focus_in()
+        self.key(IBus.KEY_Shift_R)
+        self.key(IBus.KEY_Shift_R, MOD.RELEASE_MASK)
+        self.assertEqual(modes, ['微', 'A', 'A', '微'])
+
+    def test_candidate_orientation_switch(self):
+        registered = []
+        self.engine.register_properties = registered.append
+        self.engine.do_focus_in()
+        switch = registered[-1].get(1)
+        self.assertEqual(switch.get_prop_type(), IBus.PropType.TOGGLE)
+        self.assertEqual(switch.get_state(), IBus.PropState.UNCHECKED)
+        self.type_keys('wzxn=')
+        table = self.engine.table
+        self.assertEqual(table.get_orientation(), IBus.Orientation.VERTICAL)
+        self.engine.do_property_activate(switch.get_key(), IBus.PropState.CHECKED)
+        self.assertEqual(table.get_orientation(), IBus.Orientation.HORIZONTAL)
+        self.type_keys('2')
+        self.assertEqual(self.commits, ['伟鑫'])
+        self.engine.do_focus_out()
+        self.engine.do_focus_in()
+        self.assertEqual(registered[-1].get(1).get_state(), IBus.PropState.CHECKED)
+        self.engine.do_property_activate(switch.get_key(), IBus.PropState.UNCHECKED)
+        self.assertEqual(table.get_orientation(), IBus.Orientation.VERTICAL)
+
+    def test_chinese_punctuation_switch(self):
+        registered = []
+        self.engine.register_properties = registered.append
+        self.engine.do_focus_in()
+        switch = registered[-1].get(2)
+        self.assertEqual(switch.get_prop_type(), IBus.PropType.TOGGLE)
+        self.assertEqual(switch.get_state(), IBus.PropState.UNCHECKED)
+        self.assertFalse(self.key(IBus.KEY_period))
+        self.type_keys('nihk')
+        self.engine.do_property_activate(switch.get_key(), IBus.PropState.CHECKED)
+        self.type_keys('.,')
+        self.assertEqual(self.commits, ['你好。', '，'])
+        self.engine.do_focus_out()
+        self.engine.do_focus_in()
+        self.assertEqual(registered[-1].get(2).get_state(), IBus.PropState.CHECKED)
+        self.key(IBus.KEY_Shift_L)
+        self.key(IBus.KEY_Shift_L, MOD.RELEASE_MASK)
+        self.assertFalse(self.key(IBus.KEY_period))
+        self.key(IBus.KEY_Shift_L)
+        self.key(IBus.KEY_Shift_L, MOD.RELEASE_MASK)
+        self.engine.do_property_activate(switch.get_key(), IBus.PropState.UNCHECKED)
+        self.assertFalse(self.key(IBus.KEY_period))
+
     def test_full_buffer_starts_a_new_composition(self):
         self.type_keys('wouiyige' * 7 + 'nihk' + 'w')
         self.assertEqual(self.commits, ['我是一个' * 7 + '你好'])
@@ -105,15 +188,14 @@ class EngineTest(unittest.TestCase):
 
     def test_custom_interface(self):
         self.doCleanups()
-        self.start(max_candidates=5, page_size=3, chinese_punctuation=False, shift_toggle=False)
-        self.key(IBus.KEY_Shift_L)
-        self.assertFalse(self.key(IBus.KEY_Shift_L, MOD.RELEASE_MASK))
-        self.assertFalse(self.key(IBus.KEY_period))
+        self.start(page_size=3, chinese_punctuation=True, horizontal_candidates=True)
+        self.assertTrue(self.key(IBus.KEY_period))
         self.type_keys('wzxn')
-        self.assertEqual(self.engine.table.get_number_of_candidates(), 5)
+        self.assertEqual(self.engine.table.get_orientation(), IBus.Orientation.HORIZONTAL)
+        self.assertEqual(self.engine.table.get_number_of_candidates(), 45)
         expected = self.engine.composition.candidates()[4]
         self.type_keys('=2nihk.')
-        self.assertEqual(self.commits, [expected, '你好.'])
+        self.assertEqual(self.commits, ['。', expected, '你好。'])
 
     def test_private_context(self):
         self.type_keys('ni')

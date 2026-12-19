@@ -15,12 +15,21 @@ SHIFT = (IBus.KEY_Shift_L, IBus.KEY_Shift_R)
 text = IBus.Text.new_from_string
 
 
+def _toggle(key, label, enabled):
+    return IBus.Property(key=key, prop_type=IBus.PropType.TOGGLE, label=text(label),
+                         visible=True, sensitive=True,
+                         state=IBus.PropState.CHECKED if enabled else IBus.PropState.UNCHECKED)
+
+
 class Engine(IBus.Engine):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self.config = settings()
         self.composition = load().session()
         self.table = IBus.LookupTable.new(self.config.page_size, 0, True, False)
+        self.horizontal_prop = _toggle('HorizontalCandidates', '横排候选词', self.config.horizontal_candidates)
+        self.punctuation_prop = _toggle('ChinesePunctuation', '中文标点', self.config.chinese_punctuation)
+        self._apply_orientation()
         self.english = False
         self.private = False
         self.shift = None
@@ -28,7 +37,7 @@ class Engine(IBus.Engine):
     def _refresh(self):
         keys = self.composition.keys
         self.table.clear()
-        for word in self.composition.candidates()[:self.config.max_candidates]:
+        for word in self.composition.candidates():
             self.table.append_candidate(text(word))
         self.update_preedit_text_with_mode(text(keys), len(keys), bool(keys),
                                            IBus.PreeditFocusMode.CLEAR)
@@ -39,6 +48,34 @@ class Engine(IBus.Engine):
         if self.composition.keys:
             self.composition.clear()
             self._refresh()
+
+    def _input_mode(self):
+        # GNOME Shell uses the InputMode symbol for its top-bar indicator.
+        return IBus.Property(key='InputMode', symbol=text('A' if self.english else '微'),
+                             label=text('英文' if self.english else '中文'),
+                             visible=True, sensitive=False)
+
+    def _apply_orientation(self):
+        horizontal = self.horizontal_prop.get_state() == IBus.PropState.CHECKED
+        self.table.set_orientation(IBus.Orientation.HORIZONTAL if horizontal else IBus.Orientation.VERTICAL)
+
+    def do_focus_in(self):
+        properties = IBus.PropList.new()
+        properties.append(self._input_mode())
+        properties.append(self.horizontal_prop)
+        properties.append(self.punctuation_prop)
+        self.register_properties(properties)
+
+    def do_property_activate(self, name, state):
+        if name == self.horizontal_prop.get_key():
+            self.horizontal_prop.set_state(state)
+            self._apply_orientation()
+            self.update_property(self.horizontal_prop)
+            if self.table.get_number_of_candidates():
+                self.update_lookup_table(self.table, True)
+        elif name == self.punctuation_prop.get_key():
+            self.punctuation_prop.set_state(state)
+            self.update_property(self.punctuation_prop)
 
     def do_focus_out(self):
         self.do_reset()
@@ -94,13 +131,18 @@ class Engine(IBus.Engine):
                 if self.composition.keys:
                     self._commit(self.composition.keys)
                 self.english = not self.english
+                self.update_property(self._input_mode())
                 return True
             return False
 
         self.shift = None
         if state & SHORTCUT:
+            if (state & (SHORTCUT | MOD.SHIFT_MASK) == MOD.CONTROL_MASK
+                    and key in (IBus.KEY_n, IBus.KEY_p) and self.table.get_number_of_candidates()):
+                self._move(self.table.cursor_down if key == IBus.KEY_n else self.table.cursor_up)
+                return True
             return False
-        if self.config.shift_toggle and key in SHIFT:
+        if key in SHIFT:
             self.shift = key
             return False
         if self.english:
@@ -117,7 +159,7 @@ class Engine(IBus.Engine):
             return True
 
         char = IBus.keyval_to_unicode(key)
-        if self.config.chinese_punctuation and char in PUNCTUATION:
+        if char in PUNCTUATION and self.punctuation_prop.get_state() == IBus.PropState.CHECKED:
             self._commit(self._current() + PUNCTUATION[char])
             return True
         if not comp.keys:

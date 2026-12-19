@@ -7,10 +7,10 @@
   <engines>
     <engine>
       <name>wetype</name>
-      <longname>WeType 自然码</longname>
+      <longname>WeType</longname>
       <description>离线自然码双拼</description>
       <language>zh</language>
-      <layout>default</layout>
+      <layout>us</layout>
       <symbol>微</symbol>
       <rank>0</rank>
     </engine>

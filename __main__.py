@@ -27,8 +27,8 @@ def main():
             raise SystemExit('无法取得 WeType 的 IBus 服务名。')
     else:
         component = IBus.Component(name=name, description='WeType', version='0.1')
-        component.add_engine(IBus.EngineDesc(name='wetype', longname='WeType 自然码', language='zh',
-                                             layout='default', symbol='微'))
+        component.add_engine(IBus.EngineDesc(name='wetype', longname='WeType', language='zh',
+                                             layout='us', symbol='微'))
         if not bus.register_component(component):
             raise SystemExit('IBus 注册失败。')
     bus.connect('disconnected', lambda bus: IBus.quit())
