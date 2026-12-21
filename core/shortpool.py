@@ -113,7 +113,6 @@ def pair_pool(search, keys, rows, words, english, english_head):
         names = {x.text for x in completions}
         result.remove(next(x for x in result if x in names))
     result.extend(w.text for w in remaining[5:])
-    result.extend(w.text for w in search.main.cursor(keys[0].upper()) or ())
     return result, len(pool), None
 
 

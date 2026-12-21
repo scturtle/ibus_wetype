@@ -5,6 +5,7 @@ import gi
 gi.require_version('IBus', '1.0')
 from gi.repository import IBus
 
+from .composition import Composition
 from .config import settings
 from .decoder import load
 
@@ -25,7 +26,8 @@ class Engine(IBus.Engine):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self.config = settings()
-        self.composition = load(self.config).session()
+        self.composition = Composition(load(self.config))
+        self.choices = []
         self.table = IBus.LookupTable.new(self.config.page_size, 0, True, False)
         self.horizontal_prop = _toggle('HorizontalCandidates', '横排候选词', self.config.horizontal_candidates)
         self.punctuation_prop = _toggle('ChinesePunctuation', '中文标点', self.config.chinese_punctuation)
@@ -34,18 +36,22 @@ class Engine(IBus.Engine):
         self.private = False
         self.shift = None
 
+    def _preedit(self):
+        first = self.choices[0][0] if self.choices else ''
+        value, cursor = self.composition.preedit(first)
+        self.update_preedit_text_with_mode(text(value), cursor, bool(value), IBus.PreeditFocusMode.CLEAR)
+
     def _refresh(self):
-        keys = self.composition.keys
         self.table.clear()
-        for word in self.composition.candidates():
+        self.choices = self.composition.choices()
+        for word, _ in self.choices:
             self.table.append_candidate(text(word))
-        self.update_preedit_text_with_mode(text(keys), len(keys), bool(keys),
-                                           IBus.PreeditFocusMode.CLEAR)
+        self._preedit()
         self.update_lookup_table(self.table, bool(self.table.get_number_of_candidates()))
 
     def do_reset(self):
         self.shift = None
-        if self.composition.keys:
+        if self.composition:
             self.composition.clear()
             self._refresh()
 
@@ -94,14 +100,27 @@ class Engine(IBus.Engine):
         self.commit_text(text(value))
 
     def _current(self):
-        if not self.table.get_number_of_candidates():
-            return self.composition.keys
-        return self.table.get_candidate(self.table.get_cursor_pos()).get_text()
+        # Punctuation and overflow finish the entire preedit, even when
+        # the highlighted row covers only a prefix.
+        comp = self.composition
+        if not self.choices:
+            return comp.prefix + comp.keys
+        word, end = self.choices[self.table.get_cursor_pos()]
+        while end < len(comp.keys):
+            comp.select(word, end)
+            word, end = comp.choices()[0]
+        return comp.prefix + word
 
     def _select(self, offset):
         start = self.table.get_cursor_pos() - self.table.get_cursor_in_page()
-        if 0 <= offset < self.config.page_size and start + offset < self.table.get_number_of_candidates():
-            self._commit(self.table.get_candidate(start + offset).get_text())
+        index = start + offset
+        if not 0 <= offset < self.config.page_size or index >= len(self.choices):
+            return
+        value = self.composition.select(*self.choices[index])
+        if value is None:
+            self._refresh()
+        else:
+            self._commit(value)
 
     def do_candidate_clicked(self, index, button, state):
         self._select(index)
@@ -128,8 +147,8 @@ class Engine(IBus.Engine):
         if state & MOD.RELEASE_MASK:
             if key == self.shift:
                 self.shift = None
-                if self.composition.keys:
-                    self._commit(self.composition.keys)
+                if self.composition:
+                    self._commit(self.composition.prefix + self.composition.keys)
                 self.english = not self.english
                 self.update_property(self._input_mode())
                 return True
@@ -152,9 +171,11 @@ class Engine(IBus.Engine):
     def _type(self, key, state):
         comp = self.composition
         if IBus.KEY_a <= key <= IBus.KEY_z and not state & (MOD.SHIFT_MASK | MOD.LOCK_MASK):
-            if not comp.advance(chr(key)):  # 60-key boundary
+            if comp.full:
+                if comp.cursor != len(comp.keys):
+                    return True
                 self._commit(self._current())
-                comp.advance(chr(key))
+            comp.insert(chr(key))
             self._refresh()
             return True
 
@@ -162,18 +183,31 @@ class Engine(IBus.Engine):
         if char in PUNCTUATION and self.punctuation_prop.get_state() == IBus.PropState.CHECKED:
             self._commit(self._current() + PUNCTUATION[char])
             return True
-        if not comp.keys:
+        if not comp:
             return False
 
-        if key == IBus.KEY_BackSpace:
-            comp.backspace()
+        positions = {IBus.KEY_Left: comp.cursor - 1, IBus.KEY_Right: comp.cursor + 1,
+                     IBus.KEY_Home: 0, IBus.KEY_End: len(comp.keys)}
+        if key in positions:
+            if comp.move(positions[key]):
+                self._refresh()
+            else:
+                self._preedit()
+        elif key in (IBus.KEY_BackSpace, IBus.KEY_Delete):
+            comp.delete(backward=key == IBus.KEY_BackSpace)
+            self._refresh()
+        elif char == "'":
+            comp.insert(char)
             self._refresh()
         elif key == IBus.KEY_Escape:
             self.do_reset()
         elif key in (IBus.KEY_Return, IBus.KEY_KP_Enter):
-            self._commit(comp.keys)
+            self._commit(comp.prefix + comp.keys)
         elif key == IBus.KEY_space:
-            self._commit(self._current())
+            if self.choices:
+                self._select(self.table.get_cursor_in_page())
+            else:
+                self._commit(comp.prefix)
         elif '1' <= char <= '9' and int(char) <= self.config.page_size:
             self._select(int(char) - 1)
         elif key in (IBus.KEY_Page_Up, IBus.KEY_minus):

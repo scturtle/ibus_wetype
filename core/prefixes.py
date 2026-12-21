@@ -148,8 +148,8 @@ class Prefixes:
             used = 1
         if used and english:
             variants = {x.text for x in english}
-            keep = list(dict.fromkeys(x for x in prefix if x in variants))[:2 - used]
-            prefix = [x for x in prefix if x not in variants or x in keep]
+            keep = list(dict.fromkeys(t for t, _ in prefix if t in variants))[:2 - used]
+            prefix = [(t, end) for t, end in prefix if t not in variants or t in keep]
         return prefix
 
     def _join_prefixes(self, keys, count, longer, singles, first, english, english_head,
@@ -191,8 +191,8 @@ class Prefixes:
         # but only the first two were emitted. Do not count raw fallback keys.
         if len(delivered) > 2:
             variants = {e.text for e in delivered}
-            keep = list(dict.fromkeys(t for t in prefix if t in variants))[:2]
-            prefix = [t for t in prefix if t not in variants or t in keep]
+            keep = list(dict.fromkeys(t for t, _ in prefix if t in variants))[:2]
+            prefix = [(t, end) for t, end in prefix if t not in variants or t in keep]
         prefix.extend(self._continuation(keys, singles, size))
         return prefix
 
@@ -206,6 +206,10 @@ class Prefixes:
             pre = f(b.search_score + b.field20c) if b else e.prob
             yield Item(e.text, 2, 0, pre, e.prob)
 
+    @staticmethod
+    def _chinese(longer, singles):
+        return [(t, end) for end, t, _ in longer] + [(e.text, 2) for e in singles]
+
     def _prefix(self, keys, count, longer, singles, first, english, english_head,
                 history=None, extra=(), *, delivered=None, restore_english=False, scatter=None):
         protect = (scatter is not None and not extra and longer and
@@ -217,7 +221,7 @@ class Prefixes:
         cross = scatter is not None and len(keys) >= 6 and longer and singles and not extra
         if not english and not extra and not protect:
             if not cross:
-                return [text for _, text, _ in longer] + [e.text for e in singles]
+                return self._chinese(longer, singles)
             if not scatter.word_head:
                 return scatter.combine(longer, singles)
         # English belongs to the sentence batch. Singles restart at position
@@ -267,19 +271,19 @@ class Prefixes:
         ranked_words = list(merge_scores(single, 0, word_batch=True))
         ranked = sorted([*ranked_words, *merge_scores(multi, count)], key=lambda pair: pair[0], reverse=True)
         chinese = iter(scatter.combine(longer, singles, ranked_words) if cross else
-                       [t for _, t, _ in longer] + [e.text for e in singles])
+                       self._chinese(longer, singles))
         # Tail rejection is after prediction. Keep rejected rows through
         # the LTR batch, but don't let them consume a Chinese position.
-        return [x.text if x.source else next(chinese) for _, x in ranked
+        return [(x.text, x.end) if x.source else next(chinese) for _, x in ranked
                 if delivered is None or x.source != 1 or x in delivered]
 
     def _continuation(self, keys, singles, size):
         if not self._four_pairs(keys) or self.english.marked_group(keys):
-            yield from (e.text for e in singles[size:])
+            yield from ((e.text, 2) for e in singles[size:])
             if keys[0] in "aeiuv":
-                yield keys[0].upper()
-                yield keys[0]
+                yield keys[0].upper(), 1
+                yield keys[0], 1
             return
         prefix, full = self._word_edges(keys)
         for _, head in continuation_yields(self.main, keys[0], full, prefix):
-            yield head.text
+            yield head.text, head.edge.end

@@ -39,7 +39,7 @@ def _allow(word, covered, final):
     return final and (len(word) == 1 or word in ('ch', 'sh', 'zh'))
 
 
-def syllable_arcs(keys, prism):
+def syllable_arcs(keys, prism, breaks=()):
     """Keep alternative splits (xian and xi+an) before masking partials."""
     n = len(keys)
     covered, longest = [False] * n, [0] * n
@@ -50,6 +50,9 @@ def syllable_arcs(keys, prism):
         record = bytes((27, ord(ch), 0, 0, 0))
         exact.append(Node(i, i+1, symbol, 0, record, 'letter', -1, field8=0))
         for j in range(i+1, min(i+6, n)+1):
+            # A word may span an apostrophe, but one syllable cannot.
+            if j > i + 1 and j - 1 in breaks:
+                break
             for word, variant in _spellings(keys[i:j]):
                 prefix = prism.prefixes.get(word)
                 if not prefix:
@@ -105,8 +108,8 @@ def _prefixes(arcs, trie, start, limits):
                         dest[child.symbols] = child
 
 
-def build_graph(keys, search):
-    arcs = syllable_arcs(keys, search.prism)
+def build_graph(keys, search, breaks=()):
+    arcs = syllable_arcs(keys, search.prism, breaks)
     groups = {}
     for start in range(len(keys)):
         for end, cur in _prefixes(arcs, search.trie, start, search.limits):

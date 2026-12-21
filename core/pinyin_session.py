@@ -1,5 +1,7 @@
 """Incremental pinyin columns and neural ranking."""
 
+from itertools import accumulate
+
 from .beamcut import Column, ColumnPath
 from .edges import Span, english_edges
 from .jianpin import InitialSpan
@@ -101,11 +103,16 @@ class PinyinSession:
 
     def clear(self):
         self.keys = ''
+        self.breaks = ()
         self.columns = [[ColumnPath(PathState.start(flag228=True), '', ())]]
         self.history = [Column(1, False, True)]
         self.neural = [{}]
         self.leaders = [0]
         self.graph = None
+
+    def accepts(self, code):
+        """Apply the same forced syllable boundaries to auxiliary dictionaries."""
+        return not self.breaks or set(self.breaks).issubset(accumulate(map(len, code.split())))
 
     def _incoming(self, keys, screened):
         s, end = self.search, len(keys)
@@ -121,7 +128,8 @@ class PinyinSession:
                     yield Span(start, stop, spelling, cursor.records(), cursor), entries
         # ID 1 consumes the completion quota before shrink, even if the
         # eventual mixed-language path never reaches either output batch.
-        for start in range(max(0, end - s.english_limit), end):
+        last_break = self.breaks[-1] if self.breaks else 0
+        for start in range(max(last_break, end - s.english_limit), end):
             if self.columns[start]:
                 for span, entry in english_edges(s.english, keys, start, align=True):
                     seen.add(span.spelling)
@@ -136,13 +144,15 @@ class PinyinSession:
                     if entries is not None:
                         yield InitialSpan(start, end, hit.spelling, hit.records()), entries
 
-    def advance(self, key):
+    def advance(self, key, *, separate=False):
         if not isinstance(key, str) or len(key) != 1 or not 'a' <= key <= 'z':
             raise ValueError('expected one lowercase T26 key')
         if len(self.keys) == MAX_KEYS:
             return False
         keys = self.keys + key
-        graph = build_graph(keys, self.search)
+        if separate and self.keys:
+            self.breaks += (len(self.keys),)
+        graph = build_graph(keys, self.search, self.breaks)
         incoming = self._incoming(keys, graph[1])
         width, rows, flag = self.search._expand(keys, len(keys), incoming, self.columns, self.history)
         leader = column_class(rows, len(keys))
@@ -158,6 +168,8 @@ class PinyinSession:
         if not self.keys:
             return False
         self.keys = self.keys[:-1]
+        if self.breaks and self.breaks[-1] == len(self.keys):
+            self.breaks = self.breaks[:-1]
         self.columns.pop()
         self.history.pop()
         self.leaders.pop()
@@ -166,11 +178,15 @@ class PinyinSession:
         return True
 
     def candidates(self, limit=45):
+        return [text for text, _ in self.choices(limit)]
+
+    def choices(self, limit=45):
+        """Return (text, consumed keys) in lookup-table order."""
         if type(limit) is not int or limit < 1:
             raise ValueError('expected a positive limit')
         if not self.keys:
             return []
         if self.graph is None:
-            self.graph = build_graph(self.keys, self.search)
+            self.graph = build_graph(self.keys, self.search, self.breaks)
         arcs, screened = self.graph
         return self.search._results(self, arcs, screened[0], min(limit, 45))

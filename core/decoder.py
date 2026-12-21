@@ -14,7 +14,7 @@ from .english import EnglishLexicon
 from .four import FourKeys
 from .graph import validate
 from .handoff import TerminalLimits
-from .items import Item, english_lengths, insert_slots
+from .items import Item, display_choices, english_lengths, insert_slots
 from .lexicon import MainLexicon, cursor_spelling, pcc_entries
 from .ltr import _f32 as f
 from .ltr import model_slot, read_models
@@ -25,6 +25,7 @@ from .prefixes import Prefixes
 from .prefixpool import PrefixScatter, initial_secondary, settled_prefix
 from .rank import Ranking
 from .session import Session
+from .shortpool import pair_pool
 from .slwd import CompactKV, SecondLevelDict
 from .spelling import MainDict, PrefixWords, Prism, zrm
 from .threepool import secondary_initial, supplement_initial
@@ -153,10 +154,17 @@ class Decoder(Columns, FourKeys, Ranking, Prefixes, BaseDecoder):
             spans.add(n)
         english_head.update(self._english_suffixes(keys, early, spans - english_head))
         full, secondary, scatter = self._prepare_pool(keys, ranked, neural, early, full, secondary, en)
-        head, count, slots = self._rank_full(keys, self.model, ranked, neural, full, secondary, en, english_head)
+        pair = pair_pool(self, keys, ranked, full, en, english_head) if n == 2 else None
+        head, count, slots = pair or self._rank_full(keys, self.model, ranked, neural, full, secondary,
+                                                     en, english_head)
         # CKVD positions are relative to full coverage, not the final list.
         if not n % 2:
             head = insert_slots(head, self._slots(keys))
+        visible = dict.fromkeys(head, n)
+        if pair:
+            # The literal fallback consumes one letter, not the entire pair.
+            for entry in self.main.cursor(keys[0].upper()) or ():
+                visible.setdefault(entry.text, 1)
         if n > 2:
             extra = self._prefix_paths(early, prefix_neural, allowed)
             history = self._word_links(early, prefix_neural, longer)
@@ -164,8 +172,9 @@ class Decoder(Columns, FourKeys, Ranking, Prefixes, BaseDecoder):
             prefix = self._join(keys, count, longer, singles, early[2],
                                 short, english_head, history, extra,
                                 sentence_slots=slots, scatter=scatter)
-            head.extend(prefix)
-        return list(dict.fromkeys(head + [keys]))[:limit]
+            for text, end in prefix:
+                visible.setdefault(text, end)
+        return display_choices(visible, keys, limit, self.hints.get(keys))
 
     def _prepare_pool(self, keys, rows, neural, earlier, words, secondary, english):
         n = len(keys)

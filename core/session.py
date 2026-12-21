@@ -115,14 +115,10 @@ class Session:
         self.history[end] = Column.saved(len(rows), width, flag18=flag)
 
     def candidates(self, limit=45):
+        return [text for text, _ in self.choices(limit)]
+
+    def choices(self, limit=45):
+        """Return (text, consumed keys) in lookup-table order."""
         if limit < 1:
             raise ValueError('expected a positive limit')
-        if not self.keys:
-            return []
-        texts = self.search._results(self, limit)
-        hints = self.search.hints.get(self.graph.keys)
-        if hints and limit > 4:
-            # Observed display insertion, not part of the suspended Beam pool.
-            # Most start at rank 5. Other special groups can move that boundary.
-            texts = list(dict.fromkeys(texts[:4] + hints + texts[4:]))[:limit]
-        return texts
+        return self.search._results(self, limit) if self.keys else []

@@ -141,6 +141,19 @@ def full_words(head, scores, secondary, slots):
     return insert_slots(sorted(ranked, key=ranked.get, reverse=True), slots)
 
 
+def display_choices(visible, keys, limit, hints=(), position=4):
+    """Keep the consumed key count of the first occurrence of each displayed text."""
+    n = len(keys)
+    visible.setdefault(keys, n)
+    if hints and position < limit:
+        rows = list(visible.items())
+        rows[position:position] = [(text, n) for text in hints]
+        visible = {}
+        for text, end in rows:
+            visible.setdefault(text, end)
+    return list(visible.items())[:limit]
+
+
 def insert_slots(words, slots):
     # Move an already generated sentence instead of duplicating it.
     ordered = list(words)

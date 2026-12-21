@@ -120,7 +120,7 @@ class PrefixScatter:
         texts = {2: iter(e.text for e in singles)}
         for n in {n for n, _, _ in longer}:
             texts[n] = iter([text for end, text, _ in longer if end == n])
-        return [next(texts[end]) for _, end in slots]
+        return [(next(texts[end]), end) for _, end in slots]
 
     def _protected(self, words, history, count):
         """Word identities skipped by the K25/boost mask in the initial head."""

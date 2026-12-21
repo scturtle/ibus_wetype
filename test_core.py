@@ -67,6 +67,29 @@ class DecoderTest(unittest.TestCase):
                 self.assertEqual(decoder.decode(keys), lists[-1])
                 self.assertEqual(session.candidates(5), lists[-1][:5])
 
+    def test_prefix_coverage(self):
+        session = self.decoder.session()
+        for key in 'ybnaxxdlzode':
+            session.advance(key)
+        self.assertEqual(session.choices(3), [('有哪些带做的', 12), ('有哪些', 6), ('有那', 4)])
+        self.assertIn(('有', 2), session.choices())
+        for keys, expected in [('ei', ('E', 1)), ('elhk', ('El', 2)), ('elhk', ('elhk', 4))]:
+            session.clear()
+            for key in keys:
+                session.advance(key)
+            self.assertIn(expected, session.choices())
+
+    @unittest.skipUnless((settings().bundle / JIANPIN).is_file(), 'requires the initials dictionary')
+    def test_pinyin_coverage(self):
+        for keys, word, end in [('wx', '微信', 2), ('weix', '微信', 4), ('weixin', '微信', 6),
+                                ('xian', '西安', 4), ('shishi', '祘', 6), ('fangan', '放', 4),
+                                ('nihaoshijie', '你哈', 4), ('nihaoshijie', '你好', 5)]:
+            with self.subTest(keys=keys, word=word):
+                session = self.pinyin.session()
+                for key in keys:
+                    session.advance(key)
+                self.assertIn((word, end), session.choices())
+
     def test_interleaved_sessions_and_backspace(self):
         left, right = self.decoder.session(), self.decoder.session()
         for a, b in zip('wouiyigevsgorf', 'njfhrfbcuibufu', strict=True):

@@ -7,7 +7,7 @@ from itertools import islice
 from .beamheap import sort_scored
 from .decoder import DICTIONARIES, BaseDecoder
 from .handoff import stage1_multihop_veto, terminal_batches
-from .items import Item, insert_slots
+from .items import Item, display_choices, insert_slots
 from .jianpin import Associations
 from .ltr import _f32 as f
 from .mixrank import (
@@ -140,19 +140,20 @@ class PinyinDecoder(BaseDecoder):
         for text, code, freq, reading, _ in entries:
             keys = code.replace(' ', '')
             if reading:
-                self.components.setdefault(keys, []).append((freq, text))
+                self.components.setdefault(keys, []).append((freq, text, code))
             elif freq:
                 prob = f(math.log10(freq / self.main.total))
                 item = Item(text, len(keys), 29, f(prob - 1.5), prob, prob)
-                self.annotations.setdefault(keys, []).append(item)
+                self.annotations.setdefault(keys, []).append((item, code))
         self.english_limit = max(map(len, self.english._marked_words[0]))
         self.initials = frozenset(x[0] for x in self.trie.names if x.islower())
 
-    def _secondary(self, keys):
+    def _secondary(self, session):
+        keys = session.keys
         # Merge all full-span readings before the stable pool sort. The
         # deeper cursor precedes its shorter homophone at equal frequency.
         rows = [(text, weight) for text, code, weight in self.slwd.matches(keys, self.spelling)
-                if len(text) > 1 and len(code.replace(' ', '')) == len(keys)]
+                if len(text) > 1 and len(code.replace(' ', '')) == len(keys) and session.accepts(code)]
         for text, weight in sorted(rows, key=lambda row: (-row[1], -len(row[0]))):
             prob = self.slwd.entry_prob(weight)
             yield Item(text, len(keys), 15, prob - 1.4, prob, prob)
@@ -217,9 +218,9 @@ class PinyinDecoder(BaseDecoder):
         for key in sorted(groups):
             for x in ForWinMerge(self.main, groups[key]):
                 if x.edge.end < n and x.prob < -7.5:
-                    deferred.append(x.text)
+                    deferred.append((x.text, x.edge.end))
                 else:
-                    yield x.text
+                    yield x.text, x.edge.end
         yield from deferred
 
     def _prefix_paths(self, session, hints):
@@ -304,10 +305,11 @@ class PinyinDecoder(BaseDecoder):
             single_edges = []
         seen = {x.text for x in full + prefix + words}
         words.extend(islice(self._supplements(single_edges, seen, session.keys), 5))
-        full.extend(self._secondary(session.keys))
+        full.extend(self._secondary(session))
         full.extend(islice(self._supplements(multi_edges, seen, session.keys), 5))
-        for item in self.annotations.get(session.keys, ()):
-            (words if len(item.text) == 1 else full).append(item)
+        for item, code in self.annotations.get(session.keys, ()):
+            if session.accepts(code):
+                (words if len(item.text) == 1 else full).append(item)
         # Conversely, duplicate slots can displace a competitor that
         # was present at K35. Require an actual admitted completion.
         if session.leaders[n] in (11, 65535):
@@ -496,25 +498,17 @@ class PinyinDecoder(BaseDecoder):
         items = list(self._visible(ordered))
         for x in self._priority(keys, items):
             visible.setdefault(x.text, x.end)
-        slots = [(slot, text) for text, _, slot in self.ckvd.lookup(keys)]
+        slots = [(slot, text) for text, code, slot in self.ckvd.lookup(keys) if session.accepts(code)]
         if slots:
             whole = [text for text, end in visible.items() if end == n]
-            texts = dict.fromkeys(insert_slots(whole, slots))
-            texts.update(visible)
-        else:
-            texts = dict.fromkeys(visible)
-        if len(texts) < limit:
-            for text in self._continuation(arcs, hints):
-                texts[text] = None
-                if len(texts) == limit:
+            full_span = dict.fromkeys(insert_slots(whole, slots), n)
+            visible = full_span | {text: end for text, end in visible.items() if text not in full_span}
+        if len(visible) < limit:
+            for text, end in self._continuation(arcs, hints):
+                visible.setdefault(text, end)
+                if len(visible) == limit:
                     break
-        texts[keys] = None
-        display = list(texts)
-        if keys in self.components:
-            # Component readings are display hints, not scored ID 29
-            # annotations. Project the boundary from the model head.
-            head = self.ltr.post.head_size
-            group = sorted(self.components[keys], key=lambda pair: -pair[0])
-            display[head:head] = [text for _, text in group]
-            display = list(dict.fromkeys(display))
-        return display[:limit]
+        # Component readings are display hints, not scored ID 29 annotations.
+        group = sorted(self.components.get(keys, ()), key=lambda pair: -pair[0])
+        components = [text for _, text, code in group if session.accepts(code)]
+        return display_choices(visible, keys, limit, components, self.ltr.post.head_size)

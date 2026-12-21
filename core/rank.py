@@ -13,7 +13,6 @@ from .shortpool import (
     initial_pool,
     mixed_even,
     mixed_head,
-    pair_pool,
     positive_links,
     repeated_slots,
     six_feed,
@@ -67,10 +66,6 @@ class Ranking:
         if len(keys) == 1:
             return initial_pool(self, keys, rows, neural, words)
         n = len(keys)
-        if n == 2:
-            pool = pair_pool(self, keys, rows, words, english, english_head)
-            if pool is not None:
-                return pool
         if n == 3 and rows and self._short_terminal(keys, n):
             edges = self._word_edges(keys)
             if not self.english.marked_group(keys):
